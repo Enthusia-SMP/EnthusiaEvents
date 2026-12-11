@@ -1,0 +1,201 @@
+package org.enthusia.events.event;
+
+import org.bukkit.Location;
+
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+@SuppressWarnings("PMD.UseConcurrentHashMap")
+public final class EventSession {
+
+    private final UUID sessionId = UUID.randomUUID();
+    private java.util.function.Consumer<EventPhase> phaseListener = ignored -> {};
+    public UUID id() { return sessionId; }
+    public void phaseObserver(java.util.function.Consumer<EventPhase> observer) { phaseListener = observer; }
+    private EventDefinition currentDefinition;
+    private final Set<UUID> participantIds = new LinkedHashSet<>();
+    private final Set<UUID> spectatorIds = new LinkedHashSet<>();
+    private final Map<EventType, Integer> voteCounts = new LinkedHashMap<>();
+    private EventPhase currentPhase;
+    private Location waitingHubLocation;
+    private Location trophyRoomLocation;
+    private EventMap activeMap;
+    private String starterName;
+    private boolean startedByAdmin;
+    private boolean privateSession;
+    private UUID paidStarterId;
+    private double paidStartAmount;
+    private boolean paidStartRefunded;
+    private final Map<UUID, String> playerTeams = new LinkedHashMap<>();
+    private final List<UUID> rankings = new ArrayList<>();
+    private final Set<UUID> invitedPlayers = new LinkedHashSet<>();
+    private int startingPlayerCount;
+    private final Map<UUID, Integer> placements = new LinkedHashMap<>();
+
+    public EventSession(EventDefinition definition, EventPhase phase) {
+        this.currentDefinition = definition;
+        this.currentPhase = phase;
+    }
+
+    public EventDefinition definition() {
+        return currentDefinition;
+    }
+
+    public void definition(EventDefinition definition) {
+        this.currentDefinition = definition;
+    }
+
+    public Set<UUID> participants() {
+        return participantIds;
+    }
+
+    public Set<UUID> spectators() {
+        return spectatorIds;
+    }
+
+    public Map<EventType, Integer> votes() {
+        return voteCounts;
+    }
+
+    public EventPhase phase() {
+        return currentPhase;
+    }
+
+    public void phase(EventPhase phase) {
+        if (currentPhase == phase) return;
+        this.currentPhase = phase;
+        phaseListener.accept(phase);
+    }
+
+    public Location waitingHub() {
+        return waitingHubLocation;
+    }
+
+    public void waitingHub(Location waitingHub) {
+        this.waitingHubLocation = waitingHub;
+    }
+
+    public Location trophyRoom() {
+        return trophyRoomLocation;
+    }
+
+    public void trophyRoom(Location trophyRoom) {
+        this.trophyRoomLocation = trophyRoom;
+    }
+
+    public EventMap selectedMap() {
+        return activeMap;
+    }
+
+    public void selectedMap(EventMap selectedMap) {
+        this.activeMap = selectedMap;
+    }
+
+    public String startedBy() {
+        return starterName;
+    }
+
+    public void startedBy(String startedBy) {
+        this.starterName = startedBy;
+    }
+
+    public boolean adminStarted() {
+        return startedByAdmin;
+    }
+
+    public void adminStarted(boolean adminStarted) {
+        this.startedByAdmin = adminStarted;
+    }
+
+    public UUID paidStarterId() {
+        return paidStarterId;
+    }
+
+    public double paidStartAmount() {
+        return paidStartAmount;
+    }
+
+    public boolean paidStartRefunded() {
+        return paidStartRefunded;
+    }
+
+    public void recordPaidStart(UUID starterId, double amount) {
+        this.paidStarterId = starterId;
+        this.paidStartAmount = amount;
+        this.paidStartRefunded = false;
+    }
+
+    public void markPaidStartRefunded() {
+        this.paidStartRefunded = true;
+    }
+
+    public boolean privateSession() {
+        return privateSession;
+    }
+
+    public void privateSession(boolean privateSession) {
+        this.privateSession = privateSession;
+    }
+
+    public Set<UUID> invitedPlayers() {
+        return invitedPlayers;
+    }
+
+    public Map<UUID, String> teams() {
+        return playerTeams;
+    }
+
+    public List<UUID> finalRankings() {
+        return rankings;
+    }
+
+    /** How many players the event started with (captured as it goes live). */
+    public int startingPlayerCount() {
+        return startingPlayerCount;
+    }
+
+    public void startingPlayerCount(int count) {
+        this.startingPlayerCount = count;
+    }
+
+    /**
+     * Record a player's final placement at the moment they are
+     * eliminated: with {@code playersRemaining} players still in after
+     * the elimination, the player who just fell placed one behind them.
+     * First record wins — a player is eliminated once.
+     */
+    public void recordPlacement(UUID uuid, int playersRemaining) {
+        placements.putIfAbsent(uuid, playersRemaining + 1);
+    }
+
+    public Map<UUID, Integer> placements() {
+        return placements;
+    }
+
+    /**
+     * The 1-based placement to show a non-winner (audit D6): the recorded
+     * elimination placement when there is one, otherwise the player's
+     * position in a full ordered ranking (race finishers, score-ranked
+     * events). -1 when neither knows — the player gets no placement line
+     * rather than a made-up one.
+     */
+    public int placementFor(UUID uuid, List<UUID> rankedPlayers) {
+        Integer recorded = placements.get(uuid);
+        if (recorded != null) {
+            return recorded;
+        }
+        int index = rankedPlayers.indexOf(uuid);
+        return index > 0 ? index + 1 : -1;
+    }
+
+    /** The field size a placement is "of": never smaller than the placement itself. */
+    public int placementTotal(UUID uuid, List<UUID> rankedPlayers) {
+        int placement = placementFor(uuid, rankedPlayers);
+        return Math.max(Math.max(startingPlayerCount, rankedPlayers.size()), Math.max(placement, 0));
+    }
+}
